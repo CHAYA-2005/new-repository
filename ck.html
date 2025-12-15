@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Smart GIS — Waste Collection Optimization</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+<style>
+:root{--accent:#ff7a00;--bg:#f6f7f9;--panel:#ffffff;--muted:#6b7280;--chip-bg:#fff;}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Arial;padding:0;background:var(--bg);color:#111}
+#app{display:flex;height:100vh;overflow:hidden}
+#left-panel{width:340px;min-width:300px;background:linear-gradient(180deg,var(--panel),#fbfbfd);padding:16px;box-shadow:2px 0 18px rgba(20,20,20,0.06);display:flex;flex-direction:column;gap:12px;overflow:auto;z-index:1001}
+#map-wrap{flex:1;position:relative;min-width:0;}
+#map{position:absolute;inset:0;z-index:1;}
+.top-search{ position:absolute; top:16px; left:360px; right:24px; z-index:2000; display:flex; align-items:center; gap:12px; pointer-events:none;}
+.search-card{ pointer-events:auto; background:var(--chip-bg); border-radius:28px; height:52px; display:flex; align-items:center; gap:12px; padding:8px 14px; box-shadow:0 8px 24px rgba(15,23,42,0.08); width:100%; max-width:700px; }
+.search-icon{ width:36px; height:36px; display:flex; align-items:center; justify-content:center; border-radius:10px; background:#f3f4f6; color:#374151; }
+#searchInput{flex:1;border:0;outline:0;font-size:15px;background:transparent;padding:6px}
+.btn{background:white;border-radius:10px;padding:8px 12px;border:1px solid #e6e6e9;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--accent);color:#fff;border:none}
+#suggestions{position:absolute; top:74px; left:360px; right:24px; z-index:2100; display:none;}
+#suggestions .inner{background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,0.12);overflow:auto; max-height:260px; max-width:700px;}
+#suggestions .row{padding:10px 12px;border-bottom:1px solid #f3f4f6;cursor:pointer; display:flex; flex-direction: column;}
+#suggestions .row:hover{background:#f8fafc}
+#chips{position:absolute; top:80px; left:360px; z-index:1500; display:flex; gap:10px; padding:6px 4px; pointer-events:auto; flex-wrap: wrap;}
+.chip{display:inline-flex; gap:8px; align-items:center; padding:8px 12px; border-radius:16px; background:var(--chip-bg); border:1px solid #eef2f7; cursor:pointer; box-shadow:0 4px 14px rgba(15,23,42,0.06); font-weight:600; color:#111; font-size:13px}
+.chip.selected{background:var(--accent); color:#fff; border-color:transparent; box-shadow:0 8px 24px rgba(255,122,0,0.12)}
+#basemap-selector {position:absolute;bottom:24px;right:24px;z-index:1500;background:white;padding:6px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,0.1);display:flex;gap:6px;}
+.base-btn {padding:8px 12px; cursor:pointer; font-size:13px; border-radius:8px; border:1px solid #eef2f7; font-weight:600; color:#4b5563; transition: all 0.2s;}
+.base-btn:hover { background: #f9fafb; }
+.base-btn.active { background: #374151; color: white; border-color: #374151; }
+.panel-header{display:flex;align-items:center;justify-content:space-between}
+.title{color:var(--accent);font-weight:800;font-size:16px}
+.muted{color:var(--muted);font-size:13px}
+.section{margin-top:6px}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:#fff;border:1px solid #f0f2f5;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,0.04)}
+.item:hover{background: #fdfdfd;}
+.item strong{font-size:14px}
+.item small{display:block;color:var(--muted);font-size:12px}
+.status-dot{width:10px;height:10px;border-radius:50%}
+#ttbox{background:#fff;border-radius:10px;padding:10px;border:1px solid #f0f2f5; max-height:220px; overflow:auto}
+#ttbox ol{margin:6px 0 0 18px;padding:0;color:#111;font-size:13px; list-style: none;} /* Remove default numbering */
+#ttlist li{margin-bottom:8px; position: relative;}
+#ttlist li:first-child{list-style: none; margin-left: -10px; margin-bottom: 12px; border-bottom: 1px solid #f0f2f5; padding-bottom: 8px;} /* Format header to look like screenshot */
+#ttlist li:not(:first-child)::before {
+    content: "\2022"; /* Bullet point */
+    position: absolute;
+    left: -18px;
+    top: 0;
+    font-weight: bold;
+    color: #4b5563;
+    line-height: 1.5;
+}
+
+.small{font-size:12px;padding:4px 8px;border-radius:6px;background:#fff;border:1px solid #eef2f7;cursor:pointer}
+.small.active { background: #10b981; color: white; border-color: #059669; }
+.route-active{background: linear-gradient(135deg, #10b981, #059669) !important; border-color: #059669 !important; box-shadow: 0 6px 20px rgba(16, 185, 129, 0.3) !important;}
+.route-active strong { color: white !important; }
+.route-active small { color: rgba(255,255,255,0.9) !important; }
+@media (max-width:900px){.top-search{left:20px; right:20px; top:10px;}#chips{left:20px; top:70px;}#left-panel{position:absolute;bottom:0;left:0;width:100%;height:35vh;z-index:3000;border-top-right-radius:20px;border-top-left-radius:20px;}#basemap-selector { bottom:36vh; right:20px; }}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="left-panel">
+<div class="panel-header">
+<div><div class="title">SMART WASTE GIS</div><div class="muted">Optimize collection, dumping & processing</div></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+<div class="muted" style="font-size:12px">Role: <strong>Dispatcher</strong></div>
+<button id="toggleSim" class="small">GPS: Sim OFF</button>
+</div>
+</div>
+<div class="section">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div><strong>Waste Bins</strong><div class="muted" style="font-size:12px">Click a bin to dispatch</div></div>
+<button id="refresh" class="small">Ref</button>
+</div>
+<div class="list" id="binList"></div>
+</div>
+<div class="section">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div><strong>Trucks</strong><div class="muted" style="font-size:12px">Live</div></div>
+<div class="muted" id="truckCount">0</div>
+</div>
+<div class="list" id="truckList"></div>
+</div>
+<div class="section">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div><strong>Sites</strong></div>
+<button id="clearRoute" class="small">Clear</button>
+</div>
+<div id="ttbox"><ol id="ttlist"><li class="muted">No route selected</li></ol></div>
+</div>
+</aside>
+
+<div id="map-wrap">
+<div class="top-search">
+<div class="search-card">
+<div class="search-icon">🔎</div>
+<input id="searchInput" placeholder="Search truck, bin, site..." autocomplete="off" />
+<div class="search-actions">
+<button id="btnSearch" class="btn primary">GO</button>
+<button id="btnLocate" class="btn">📍</button>
+</div>
+</div>
+<div id="suggestions"><div class="inner" id="suggestionsInner"></div></div>
+</div>
+
+<div id="chips">
+<div class="chip selected" data-filter="bins">🗑️ Bins</div>
+<div class="chip selected" data-filter="trucks">🚛 Trucks</div>
+<div class="chip selected" data-filter="sites">🏞️ Sites</div>
+</div>
+
+<div id="basemap-selector">
+<div class="base-btn" onclick="switchBaseMap('google', this)">Google</div>
+<div class="base-btn active" onclick="switchBaseMap('osm', this)">Map</div>
+<div class="base-btn" onclick="switchBaseMap('sat', this)">Satellite</div>
+<div class="base-btn" onclick="switchBaseMap('dark', this)">Dark</div>
+</div>
+
+
+<!-- left side directions panel (collapsible) -->
+<div id="left-ttbox" class="gmaps-style-box">
+<div class="gmaps-header">
+<span class="gmaps-title">Directions</span>
+<button id="collapseDir" class="gmaps-collapse">⌄</button>
+</div>
+<div id="gmaps-summary" class="gmaps-summary">Distance — Time</div>
+<ol id="left-ttlist" class="gmaps-steps"><li class="muted">No route selected</li></ol>
+</div>
+<div id="map"></div>
+</div>
+</div>
+
+
+
+<div id="map"></div>
+</div>
+</div>
+
+<script>
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+iconRetinaUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+iconUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
+});
+
+let map, binLayer, truckLayer, siteLayer, routingControl;
+let currentBaseLayer = null;
+let binMarkers = {}, truckMarkers = {}, siteMarkers = {};
+let currentRouteTruck = null, currentRoutePolyline = [], simInterval = null, isSimulating = false, simMarker = null;
+
+// Haversine distance
+function distanceKm(lat1, lon1, lat2, lon2){
+let R=6371,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
+let a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+return 2*R*Math.asin(Math.sqrt(a));
+}
+
+function initMap(){
+const CENTER={lat:13.035,lon:77.597};
+ /* Demo Data */
+     const bins = [
+
+  {id:'OT001', lat:13.0699381, lon:77.5811525, fill:0.6, type:"OTP", address:"OT-001" },
+  {id:'OT003', lat:13.0703451, lon:77.57927, fill:0.7, type:"OTP", address:"OT-003"},
+  {id:'OT006', lat:13.0680818, lon:77.5830806, fill:0.5, type:"OTP", address:"OT-006"},
+  {id:'OT008', lat:13.0701649, lon:77.5801454, fill:0.4, type:"OTP", address:"OT-008"},
+  {id:'OT011', lat:13.0703405, lon:77.578881, fill:0.5, type:"OTP", address:"OT-011"},
+  {id:'OT014', lat:13.0689942, lon:77.5785434, fill:0.3, type:"OTP", address:"OT-014"},
+  {id:'OT016', lat:13.0701817, lon:77.5776615, fill:0.7, type:"OTP", address:"OT-016"},
+  {id:'OT018', lat:13.0705276, lon:77.5782026, fill:0.5, type:"OTP", address:"OT-018"}
+];
+
+      
+      let trucks = [
+        { id:'T-101', driver:'Ramesh', lat:13.028, lon:77.590, status:'idle', capacity:1000, load:200 },
+        { id:'T-102', driver:'Suresh', lat:13.040, lon:77.600, status:'idle', capacity:1200, load:800 },
+        { id:'T-103', driver:'Alok',    lat:13.020, lon:77.610, status:'idle', capacity:1500, load:400 }
+      ];
+      
+      const sites = [
+        { id:'S1', name:'Main Dump', lat:13.050, lon:77.620, type:'Dump' },
+        { id:'S2', name:'Processing Plant', lat:12.980, lon:77.645, type:'Processing' }
+      ];
+
+map=L.map('map').setView([CENTER.lat,CENTER.lon],13);
+const baseLayers={osm:L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}),sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'&copy; Esri'}),dark:L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'&copy; CARTO'}),google:L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',{maxZoom:20,attribution:'Google Maps'})};
+currentBaseLayer=baseLayers.osm; currentBaseLayer.addTo(map);
+window.switchBaseMap=function(type,el){if(currentBaseLayer) map.removeLayer(currentBaseLayer);currentBaseLayer=baseLayers[type];map.addLayer(currentBaseLayer);document.querySelectorAll('.base-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');};
+
+binLayer=L.layerGroup().addTo(map); truckLayer=L.layerGroup().addTo(map); siteLayer=L.layerGroup().addTo(map);
+
+function renderBins(){binLayer.clearLayers();document.getElementById('binList').innerHTML='';bins.forEach(b=>{const fillPct=Math.round(b.fill*100);const color=b.fill>0.8?'#dc2626':b.fill>0.5?'#f59e0b':'#10b981';const elIcon=L.divIcon({html:'<div style="font-size:20px">🗑️</div>',className:'',iconSize:[28,28],iconAnchor:[14,14]});const m=L.marker([b.lat,b.lon],{icon:elIcon,title:b.id}).addTo(binLayer).bindPopup(`<b>${b.id}</b><br>${b.type} • ${fillPct}% full<br>${b.address}`);binMarkers[b.id]=m;const item=document.createElement('div');item.className='item';item.dataset.bid=b.id;item.innerHTML=`<div><strong>${b.id}</strong><small>${b.address}</small></div><div style="text-align:right"><small>${fillPct}%</small><div class="status-dot" style="margin-top:6px;background:${color}"></div></div>`;item.onclick=()=>onBinClick(b);document.getElementById('binList').appendChild(item);});}
+
+function renderTrucks(){truckLayer.clearLayers();document.getElementById('truckList').innerHTML='';trucks.forEach(t=>{const icon=L.divIcon({html:'🚛',className:'',iconSize:[32,32],iconAnchor:[16,16]});const m=L.marker([t.lat,t.lon],{icon}).addTo(truckLayer).bindPopup(`<b>${t.id}</b><br>${t.driver}<br>Status: ${t.status}<br>Load: ${t.load}/${t.capacity}`);truckMarkers[t.id]=m;const el=document.createElement('div');el.className='item';el.dataset.tid=t.id;const dotColor=t.status==='idle'?'#10b981':t.status==='EnRoute'?'#f59e0b':'#6b7280';el.innerHTML=`<div><strong>${t.id}</strong><small>${t.driver}</small></div><div style="display:flex;align-items:center;gap:6px"><div class="status-dot" style="background:${dotColor}"></div><small>${t.status}</small></div>`;el.onclick=()=>{map.setView([t.lat,t.lon],15);m.openPopup();};document.getElementById('truckList').appendChild(el);});document.getElementById('truckCount').innerText=trucks.length;}
+
+function renderSites(){siteLayer.clearLayers();document.getElementById('sitesList')?.remove();const ul=document.createElement('div');ul.id='sitesList';ul.className='list';sites.forEach(s=>{const icon=L.divIcon({html:s.type==='Processing'?'⚙️':'🏞️',className:'',iconSize:[28,28],iconAnchor:[14,14]});const m=L.marker([s.lat,s.lon],{icon}).addTo(siteLayer).bindPopup(`<b>${s.name}</b><br>${s.type}`);siteMarkers[s.id]=m;const el=document.createElement('div');el.className='item';el.innerHTML=`<div><strong>${s.name}</strong><small>${s.type}</small></div><div class="muted">Site</div>`;el.onclick=()=>{map.setView([s.lat,s.lon],14);m.openPopup();};ul.appendChild(el);});document.getElementById('left-panel').appendChild(ul);}
+
+// Routing
+let activePolyline=null;
+function clearRoute(){if(routingControl){try{map.removeControl(routingControl);}catch(e){}routingControl=null;}if(activePolyline){try{map.removeLayer(activePolyline);}catch(e){}activePolyline=null;}if(simMarker){try{map.removeLayer(simMarker);}catch(e){}simMarker=null;}document.getElementById('ttlist').innerHTML='<li class="muted">No route selected</li>';document.querySelectorAll('.route-active').forEach(e=>e.classList.remove('route-active'));if(currentRouteTruck){const tr=trucks.find(t=>t.id===currentRouteTruck.id);if(tr) tr.status='idle';renderTrucks();}currentRouteTruck=null;currentRoutePolyline=[];stopSimulation();}
+function stopSimulation(){if(simInterval) clearInterval(simInterval);simInterval=null;}
+document.getElementById('toggleSim').onclick=function(){isSimulating=!isSimulating;this.innerHTML=isSimulating?'GPS: Sim <strong>ON</strong>':'GPS: Sim OFF';this.classList.toggle('active',isSimulating);if(isSimulating&&currentRoutePolyline.length>0) startSimulation(); else stopSimulation();};
+
+function startSimulation(){if(!currentRouteTruck||currentRoutePolyline.length===0) return;if(simInterval) clearInterval(simInterval);if(simMarker){try{map.removeLayer(simMarker);}catch(e){}simMarker=null;}simMarker=L.marker([currentRoutePolyline[0].lat,currentRoutePolyline[0].lng],{icon:L.divIcon({html:'🚛',className:'',iconSize:[32,32],iconAnchor:[16,16]})}).addTo(map);let index=0;const speedStep=3;simInterval=setInterval(()=>{if(index>=currentRoutePolyline.length){clearInterval(simInterval);simInterval=null;const trk=trucks.find(t=>t.id===currentRouteTruck.id);if(trk){trk.status='idle';trk.load=Math.min(trk.capacity,trk.load+300);}renderTrucks();alert('Truck has completed the route.');return;}const coord=currentRoutePolyline[index];simMarker.setLatLng([coord.lat,coord.lng]);const trk=trucks.find(t=>t.id===currentRouteTruck.id);if(trk){trk.lat=coord.lat;trk.lon=coord.lng;const tm=truckMarkers[trk.id];if(tm) tm.setLatLng([coord.lat,coord.lng]);}index+=speedStep;},150);}
+
+const osrmRouter=L.Routing.osrmv1({serviceUrl:'https://router.project-osrm.org/route/v1'});
+
+window.onBinClick=function(b){
+let nearest=null,minD=Infinity;
+trucks.forEach(t=>{if(t.status!=='idle') return; const d=distanceKm(t.lat,t.lon,b.lat,b.lon);if(d<minD){minD=d;nearest=t;}});
+if(!nearest){alert('No idle trucks available!'); return;}
+let nearestSite=null,minSd=Infinity;sites.forEach(s=>{const d=distanceKm(b.lat,b.lon,s.lat,s.lon);if(d<minSd){minSd=d;nearestSite=s;}});
+if(!nearestSite){alert('No dump/processing site defined');return;}
+clearRoute();currentRouteTruck=nearest;nearest.status='EnRoute';renderTrucks();
+
+// Re-initialize routing control
+routingControl=L.Routing.control({
+    waypoints:[
+        L.latLng(nearest.lat,nearest.lon),
+        L.latLng(b.lat,b.lon),
+        L.latLng(nearestSite.lat,nearestSite.lon)
+    ],
+    routeWhileDragging:false,
+    // show:false to prevent the default directions panel from appearing on the map
+    show:false, 
+    router:L.Routing.osrmv1({
+        serviceUrl:"https://router.project-osrm.org/route/v1",
+        profile:"driving",
+        alternatives:false,
+        geometries:"polyline"
+    }),
+    createMarker:()=>null,
+    lineOptions:{styles:[{color:"#ff7a00",weight:6, opacity:0.8}]}
+}).addTo(map);
+
+document.querySelector(`.item[data-tid="${nearest.id}"]`)?.classList.add('route-active');
+document.querySelector(`.item[data-bid="${b.id}"]`)?.classList.add('route-active');
+
+routingControl.on('routesfound',e=>{
+    const route=e.routes[0];
+    if(!route) return;
+    
+    currentRoutePolyline=route.coordinates.map(c=>({lat:c.lat,lng:c.lng}));
+    if(activePolyline){try{map.removeLayer(activePolyline);}catch(e){}activePolyline=null;}
+    activePolyline=L.polyline(currentRoutePolyline.map(p=>[p.lat,p.lng]),{color:'#ff7a00',weight:6,opacity:0.95}).addTo(map);
+    map.fitBounds(activePolyline.getBounds(),{padding:[40,40]});
+
+    const list=document.getElementById('ttlist');
+    list.innerHTML=''; // Clear existing list
+    
+    // Helper to convert meters to friendly string (e.g., 3700 m -> 3.7 km)
+    const formatDistance = (m) => {
+        if (m >= 1000) return (m / 1000).toFixed(1) + ' km';
+        return Math.round(m) + ' m';
+    };
+    // Helper to convert seconds to friendly string (e.g., 480 s -> 8 min)
+    const formatTime = (s) => {
+        const minutes = Math.round(s / 60);
+        // The screenshot seems to only show minutes, base estimate
+        return `${minutes} min`; 
+    };
+    
+    // 1. Display Header with Total Distance and Time
+    const totalDistance = formatDistance(route.summary.totalDistance);
+    const totalTime = formatTime(route.summary.totalTime);
+    
+    const summaryHeader = document.createElement('li');
+    // Using strong for the main line and small for the details like the screenshot
+    summaryHeader.innerHTML = `<strong>${totalDistance} &mdash; ${totalTime}</strong><br><small>Distance: ${totalDistance}<br>Estimated (base): ${totalTime}</small>`;
+    list.appendChild(summaryHeader);
+    
+    // 2. Display each step
+    route.instructions.forEach((instruction, index) => {
+        const step = document.createElement('li');
+        
+        // Extract the main action text and clean up
+        let actionText = instruction.text.split(',')[0].trim();
+        let street = instruction.street || instruction.text.split(',')[1]?.trim() || '';
+        
+        // Custom text mapping to better match the style in the screenshot
+        if (instruction.type === 'Turn') {
+            actionText = 'turn';
+        } else if (instruction.type === 'Fork') {
+            actionText = 'fork';
+        } else if (instruction.type === 'Continue') {
+            actionText = 'continue';
+        }
+        
+        // The first instruction is 'depart'
+        if(index === 0) {
+             actionText = 'depart';
+             street = ''; // 'depart' usually doesn't need a street name right next to it
+        } 
+        
+        // The last instruction is 'arrive'
+        else if (index === route.instructions.length - 1) {
+             actionText = 'arrive';
+             street = route.waypoints[route.waypoints.length - 1].name || 'Destination';
+        }
+        
+        const fullInstruction = street ? `${actionText} ${street}` : actionText;
+        
+        const dist = formatDistance(instruction.distance);
+        const time = formatTime(instruction.time);
+        
+        step.innerHTML = `${fullInstruction}<br><small>${dist} &mdash; ${time}</small>`;
+        
+        // Special case for 'arrive' to show 0m - 0 min
+        if (index === route.instructions.length - 1) {
+             step.innerHTML = `${fullInstruction}<br><small>0 m &mdash; 0 min</small>`;
+        }
+        
+        list.appendChild(step);
+    });
+    
+    if(isSimulating) startSimulation();
+});
+}
+
+// SEARCH
+const sInput=document.getElementById('searchInput');const sBox=document.getElementById('suggestions');const sInner=document.getElementById('suggestionsInner');
+sInput.addEventListener('input',function(e){const val=e.target.value.toLowerCase();if(val.length<2){sBox.style.display='none';return;}sInner.innerHTML='';let found=false;const all=[...trucks.map(t=>({...t,type:'Truck',name:t.id})),...bins.map(b=>({...b,type:'Bin',name:b.id})),...sites.map(s=>({...s,type:'Site',name:s.name}))];all.forEach(item=>{if(item.name.toLowerCase().includes(val)||(item.driver&&item.driver.toLowerCase().includes(val))){found=true;const div=document.createElement('div');div.className='row';div.innerHTML=`<strong>${item.name}</strong><small>${item.type} • ${item.address||item.driver||''}</small>`;div.onclick=()=>{sBox.style.display='none';sInput.value=item.name;if(item.type==='Bin') onBinClick(item);else if(item.type==='Truck'){map.setView([item.lat,item.lon],16);truckMarkers[item.id].openPopup();}else{const s=sites.find(x=>x.name===item.name);if(s) {map.setView([s.lat,s.lon],14);siteMarkers[s.id].openPopup();}}};sInner.appendChild(div);}});sBox.style.display=found?'block':'none';});
+document.getElementById('btnSearch').onclick=()=>{if(sInner.firstChild)sInner.firstChild.click();};
+document.getElementById('btnLocate').onclick=()=>map.setView([CENTER.lat,CENTER.lon],13);
+document.getElementById('refresh').onclick=()=>{renderBins();renderTrucks();renderSites();};
+document.getElementById('clearRoute').onclick=clearRoute;
+
+// CHIPS
+document.querySelectorAll('.chip').forEach(c=>{c.addEventListener('click',function(){this.classList.toggle('selected');const type=this.dataset.filter;const on=this.classList.contains('selected');if(type==='bins') on?map.addLayer(binLayer):map.removeLayer(binLayer);if(type==='trucks') on?map.addLayer(truckLayer):map.removeLayer(truckLayer);if(type==='sites') on?map.addLayer(siteLayer):map.removeLayer(siteLayer);});});
+
+renderBins();renderTrucks();renderSites();
+}
+initMap();
+setTimeout(()=>map.invalidateSize(),200);
+</script>
+</body>
+</html>
